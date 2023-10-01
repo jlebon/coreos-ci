@@ -1,6 +1,6 @@
 cosaPod(kvm: false) {
     withBuilder(arch: "aarch64") {
-        shwrap("cosa shell -- arch")
+        builderSh("arch")
     }
 }
 
@@ -24,5 +24,18 @@ def withBuilder(params = [:], Closure body) {
                 body()
             }
         }
+    }
+}
+
+def builderSh(cmds) {
+    if (env.COREOS_ASSEMBLER_REMOTE_SESSION) {
+        sh("""
+            set +x
+            podman exec -i \${COREOS_ASSEMBLER_REMOTE_SESSION} bash -xeuo pipefail << 'BUILDERSH_EOF'
+            ${cmds}
+BUILDERSH_EOF
+        """)
+    } else {
+        shwrap(cmds)
     }
 }
