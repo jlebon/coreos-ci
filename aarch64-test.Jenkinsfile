@@ -1,6 +1,26 @@
-cosaPod(kvm: false) {
-    withBuilder(arch: "aarch64") {
-        builderSh("arch")
+buildPod2(arch: "x86_64") {
+    builderSh("arch")
+}
+
+buildPod2(arch: "aarch64") {
+    builderSh("arch")
+}
+
+def buildPod2(params = [:], Closure body) {
+    def arch = params['arch']
+    if (arch == 'x86_64') {
+        buildPod(params) {
+            body()
+        }
+    } else {
+        // XXX: should use buildroot image here, but it's not multi-arch yet
+        // but we don't use cosa instead to verify that it all works fine on a non-cosa image
+        params['image'] = params.get('image', "quay.io/fedora/fedora:38".toString());
+        cosaPod(kvm: false, cpu: "0.5", image: "quay.io/jlebon/coreos-assembler:init-fix-x86_64") {
+            withBuilder(params) {
+                body()
+            }
+        }
     }
 }
 
@@ -10,8 +30,7 @@ def withBuilder(params = [:], Closure body) {
     if (params['image']) {
         image = params['image']
     }
-    def currentArch = shwrapCapture("cosa basearch")
-    if (arch == currentArch) {
+    if (arch == 'x86_64') {
         body()
     } else {
         withPodmanRemote(remoteHost: "coreos-${arch}-builder-host",
