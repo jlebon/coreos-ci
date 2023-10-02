@@ -1,9 +1,9 @@
 buildPod2(arch: "x86_64") {
-    builderSh("arch")
+    shwrap2("arch")
 }
 
 buildPod2(arch: "aarch64") {
-    builderSh("arch")
+    shwrap2("arch")
 }
 
 def buildPod2(params = [:], Closure body) {
@@ -46,15 +46,25 @@ def withBuilder(params = [:], Closure body) {
     }
 }
 
-def builderSh(cmds) {
+def shwrap2(cmds) {
     if (env.COREOS_ASSEMBLER_REMOTE_SESSION) {
         sh("""
             set +x
-            podman exec -i \${COREOS_ASSEMBLER_REMOTE_SESSION} bash -xeuo pipefail << 'BUILDERSH_EOF'
+            podman exec -i \${COREOS_ASSEMBLER_REMOTE_SESSION} bash -xeuo pipefail << 'SHWRAP_EOF'
             ${cmds}
-BUILDERSH_EOF
+SHWRAP_EOF
         """)
     } else {
-        shwrap(cmds)
+        // default is HOME=/ which normally we don't have access to.
+        // Also if umask is somehow unset, fix it.
+        withEnv(["HOME=${env.WORKSPACE}"]) {
+            sh """
+                set -xeuo pipefail
+                if [ `umask` = 0000 ]; then
+                  umask 0022
+                fi
+                ${cmds}
+            """
+        }
     }
 }
