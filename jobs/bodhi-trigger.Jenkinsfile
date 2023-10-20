@@ -36,12 +36,27 @@ node {
     // use these to update our triggers
     streams = pipeutils.streams_of_type(pipecfg, 'development') +
               pipeutils.streams_of_type(pipecfg, 'mechanical')
-    releasevers = [:]
+    stream_to_releasever = [:]
     for (st in streams) {
         // not particularly proud of this, but... it'll work for now
         shwrap("curl -sSLO https://raw.githubusercontent.com/coreos/fedora-coreos-config/${st}/manifest.yaml")
         def yaml = readYaml(file: "manifest.yaml")
-        releasevers[st] = yaml.releasever
+        stream_to_releasever[st] = yaml.releasever
+    }
+
+    releasevers = stream_to_releasever.values() as Set
+
+    // query which ones use updates-testing; for more context, see
+    // https://github.com/coreos/coreos-ci/pull/49#issuecomment-1769679589
+    composed_releasevers = [] as Set
+    uncomposed_releasevers = [] as Set
+    for (releasever in releasevers) {
+        def url = "https://bodhi.fedoraproject.org/releases/?name=F${releasever}"
+        if (shwrapRc("curl -sSL ${url} | jq -e '.releases[0].composed_by_bodhi'") == 0) {
+            composed_releasevers += releasever
+        } else {
+            uncomposed_releasevers += releasever
+        }
     }
 }
 
@@ -56,13 +71,13 @@ properties([
       // We should be able to simplify this list a lot once we have
       // https://pagure.io/fedora-ci/general/issue/436.
       providerList: [
-        // TL;DR: Effectively triggered when a rawhide update was opened.
+        // TL;DR: Effectively triggered when a rawhide/branched update was opened.
         // Longer explanation: Triggered when an update was pushed to updates-
-        // testing. Since for rawhide updates-testing doesn't exist, it's
-        // immediately triggered on update creation. We don't care about the
-        // non-rawhide case since we don't want to test when the update is
-        // pushed to updates-testing but right away when it's created (covered
-        // by the next trigger below).
+        // testing. Since for rawhide (and at the start, branched) updates-
+        // testing doesn't exist, it's immediately triggered on update creation.
+        // We don't care about the non-rawhide case since we don't want to test
+        // when the update is pushed to updates-testing but right away when it's
+        // created (covered by the next trigger below).
         rabbitMQSubscriber(
             name: 'Fedora Messaging',
             overrides: [
@@ -73,12 +88,13 @@ properties([
             checks: [
                 [field: '$.update.release.id_prefix', expectedValue: '^FEDORA$'],
                 // Is this for a release we care about?
-                [field: '$.update.release.name', expectedValue: "^F(${releasevers.values().join("|")})\$"],
-                [field: '$.update.release.branch', expectedValue: 'rawhide'],
+                [field: '$.update.release.name', expectedValue: "^F(${uncomposed_releasevers.join("|")})\$"],
                 // Is this for an SRPM we care about? The jsonpath expression
                 // here evaluates to "all builds of type rpm whose nvr matches
                 // 'n-v-r' where 'n' is one of those in $srpms".
-                [field: "\$.update.builds[?(@.type == 'rpm' && @.nvr =~ /^(${srpms.join("|")})-[^-]+-[^-]+\$/)]", expectedValue: '^\\[.+\\]$']
+                [field: "\$.update.builds[?(@.type == 'rpm' && @.nvr =~ /^(${srpms.join("|")})-[^-]+-[^-]+\$/)]", expectedValue: '^\\[.+\\]$'],
+                // We handle the retrigger case separately below.
+                [field: '$.re-trigger', expectedValue: '^false$']
             ]
         ),
         // TL;DR: Effectively triggered when a non-rawhide update was opened.
@@ -93,7 +109,7 @@ properties([
             ],
             checks: [
                 [field: '$.update.release.id_prefix', expectedValue: '^FEDORA$'],
-                [field: '$.update.release.name', expectedValue: "^F(${releasevers.values().join("|")})\$"],
+                [field: '$.update.release.name', expectedValue: "^F(${composed_releasevers.join("|")})\$"],
                 [field: "\$.update.builds[?(@.type == 'rpm' && @.nvr =~ /^(${srpms.join("|")})-[^-]+-[^-]+\$/)]", expectedValue: '^\\[.+\\]$']
             ]
         ),
@@ -106,7 +122,7 @@ properties([
             ],
             checks: [
                 [field: '$.update.release.id_prefix', expectedValue: '^FEDORA$'],
-                [field: '$.update.release.name', expectedValue: "^F(${releasevers.values().join("|")})\$"],
+                [field: '$.update.release.name', expectedValue: "^F(${releasevers.join("|")})\$"],
                 [field: "\$.update.builds[?(@.type == 'rpm' && @.nvr =~ /^(${srpms.join("|")})-[^-]+-[^-]+\$/)]", expectedValue: '^\\[.+\\]$'],
                 // Were we asked to re-run the tests?
                 [field: '$.re-trigger', expectedValue: '^true$']
@@ -123,7 +139,7 @@ properties([
             ],
             checks: [
                 [field: '$.update.release.id_prefix', expectedValue: '^FEDORA$'],
-                [field: '$.update.release.name', expectedValue: "^F(${releasevers.values().join("|")})\$"],
+                [field: '$.update.release.name', expectedValue: "^F(${releasevers.join("|")})\$"],
                 [field: "\$.update.builds[?(@.type == 'rpm' && @.nvr =~ /^(${srpms.join("|")})-[^-]+-[^-]+\$/)]", expectedValue: '^\\[.+\\]$'],
                 // Were any builds actually changed?
                 [field: 'concat($.new_builds,$.removed_builds)', expectedValue: '^.*$'],
@@ -147,7 +163,7 @@ println("Handling message: ${msg}")
 // collect streams with matching releasever
 def releasever = msg.update.release.version.toInteger()
 def matching_streams = []
-for (entry in releasevers) {
+for (entry in stream_to_releasever) {
     if (entry.value == releasever) {
         matching_streams += [entry.key]
     }
