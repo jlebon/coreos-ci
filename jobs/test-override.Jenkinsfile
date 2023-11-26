@@ -105,6 +105,27 @@ try {
         }]}
     }
 
+    // BuildFetch
+    stage("BuildFetch") {
+        def parallelruns = [:]
+        for (architecture in archinfo.keySet()) {
+            def arch = architecture
+            parallelruns[arch] = {
+                pipeutils.withOptionalExistingCosaRemoteSession(arch: arch, session: archinfo[arch]['session']) {
+                    shwrap("""
+                    cosa buildfetch --arch=${arch} \
+                        --url https://builds.coreos.fedoraproject.org/prod/streams/testing-devel/builds \
+                        --build 39.20231122.20.2
+                    cosa buildfetch --arch=${arch} \
+                        --url https://builds.coreos.fedoraproject.org/prod/streams/testing-devel/builds
+                    """)
+                }
+            }
+        }
+        parallel parallelruns
+        cosaChangelog()
+    }
+
     // Download overrides
     stage("Download Overrides") {
         def parallelruns = [:]
