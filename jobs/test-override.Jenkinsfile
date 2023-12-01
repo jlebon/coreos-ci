@@ -123,7 +123,6 @@ try {
             }
         }
         parallel parallelruns
-        cosaChangelog()
     }
 
     // Download overrides
