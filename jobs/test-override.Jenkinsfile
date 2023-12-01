@@ -362,12 +362,13 @@ def kola2(params = [:]) {
             // collect the output
             shwrap("cd ${cosaDir} && cosa shell -- tar -C ${outputDir} -c --xz ${id} > ${env.WORKSPACE}/${id}-${token}.tar.xz || :")
             archiveArtifacts allowEmptyArchive: true, artifacts: "${id}-${token}.tar.xz"
-            // skip basic, which isn't native to kola so has a different layout; we can simplify
-            // this once https://github.com/coreos/coreos-assembler/pull/3652 merges
+            // skip junit output for basic, which isn't native to kola so has a
+            // different layout; we can simplify this once
+            // https://github.com/coreos/coreos-assembler/pull/3652 merges
             if (id.contains('basic')) {
                 continue
             }
-            shwrap("cd ${cosaDir} && cosa shell -- /usr/lib/coreos-assembler/kola-junit ${id} ${outputDir}/${id} - > ${env.WORKSPACE}/${id}-${token}.xml || :")
+            shwrap("cd ${cosaDir} && cosa shell -- /usr/lib/coreos-assembler/kola-junit --classname ${id} --koladir ${outputDir}/${id} --output - > ${env.WORKSPACE}/${id}-${token}.xml || :")
             junit allowEmptyResults: true, skipMarkingBuildUnstable: true, skipPublishingChecks: true, testResults: "${id}-${token}.xml"
         }
     }
@@ -402,7 +403,7 @@ def kolaTestIso2(params = [:]) {
     } finally {
         shwrap("cd ${cosaDir} && cosa shell -- tar -C ${outputDir} -c --xz ${id} > ${env.WORKSPACE}/${id}-${token}.tar.xz || :")
         archiveArtifacts allowEmptyArchive: true, artifacts: "${id}-${token}.tar.xz"
-        shwrap("cd ${cosaDir} && cosa shell -- /usr/lib/coreos-assembler/kola-junit ${id} ${outputDir}/${id} - > ${env.WORKSPACE}/${id}-${token}.xml || :")
+        shwrap("cd ${cosaDir} && cosa shell -- /usr/lib/coreos-assembler/kola-junit --classname ${id} --koladir ${outputDir}/${id} --output - > ${env.WORKSPACE}/${id}-${token}.xml || :")
         junit allowEmptyResults: true, skipMarkingBuildUnstable: true, skipPublishingChecks: true, testResults: "${id}-${token}.xml"
     }
 }
