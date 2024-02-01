@@ -190,6 +190,18 @@ currentBuild.description = msg.update.builds[0].nvr
 
 if (test_mode) {
     println("Would trigger test-override with STREAM=${stream}")
+    // Let's not try to be fancy; if the update has multiple bundled builds,
+    // just run all the tests. That shouldn't happen very often anyway, so it's not
+    // worth the complexity of trying to combine.
+    def test_patterns = ""
+    def testiso_patterns = ""
+    if ((msg.update.builds ?: [])).size() == 1) {
+        def srpm = msg.update.builds[0].nvr.split('-')[0..-3].join('-')
+        test_patterns += testlist[srpm]['test-patterns'] ?: ""
+        testiso_patterns += testlist[srpm]['testiso-patterns'] ?: ""
+    }
+    println("test patterns: ${test_patterns}")
+    println("testiso patterns: ${testiso_patterns}")
     return
 }
 
