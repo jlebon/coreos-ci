@@ -14,7 +14,7 @@ node {
     checkout scm
     def testlist_raw = readYaml(file: "bodhi-testing.yaml")
     // convert to a dict of { name -> object }
-    testlist = (testfile["gated-srpms"] + testfile["srpms"]).collectEntries {it -> [it["name"], it]})
+    testlist = (testlist_raw["gated-srpms"] + testlist_raw["srpms"]).collectEntries {[it["name"], it]}
     srpms = testlist.keySet() as List
 
     // XXX: we should drain what we need of pipeutils into coreos-ci-lib
@@ -195,7 +195,7 @@ if (test_mode) {
     // worth the complexity of trying to combine.
     def test_patterns = ""
     def testiso_patterns = ""
-    if ((msg.update.builds ?: [])).size() == 1) {
+    if (msg.update.builds.size() == 1) {
         def srpm = msg.update.builds[0].nvr.split('-')[0..-3].join('-')
         test_patterns += testlist[srpm]['test-patterns'] ?: ""
         testiso_patterns += testlist[srpm]['testiso-patterns'] ?: ""
@@ -228,7 +228,7 @@ cosaPod(cpu: "0.1", kvm: false) {
         // worth the complexity of trying to combine.
         def test_patterns = ""
         def testiso_patterns = ""
-        if ((msg.update.builds ?: [])).size() == 1) {
+        if (msg.update.builds.size() == 1) {
             def srpm = msg.update.builds[0].nvr.split('-')[0..-3].join('-')
             test_patterns += testlist[srpm]['test-patterns'] ?: ""
             testiso_patterns += testlist[srpm]['testiso-patterns'] ?: ""
